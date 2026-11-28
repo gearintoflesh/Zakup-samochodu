@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Radar Aut</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #f1f3f6;
+      margin: 0;
+      padding: 12px;
+      color: #1a1d21;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: #f1f3f6;
+      padding: 8px 0 10px;
+      border-bottom: 1px solid #dde2e8;
+      margin-bottom: 12px;
+    }
+    .topbar-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .filters {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .chip {
+      border: 1px solid #cbd2d9;
+      background: #fff;
+      color: #323f4b;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .chip.active {
+      background: #0b57d0;
+      color: #fff;
+      border-color: #0b57d0;
+    }
+    .card {
+      background: #fff;
+      border-radius: 12px;
+      overflow: hidden;
+      margin-bottom: 14px;
+      box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+      cursor: pointer;
+      transition: transform 0.12s ease, opacity 0.2s ease;
+    }
+    .card:active {
+      transform: scale(0.99);
+    }
+    .card.seen {
+      opacity: 0.62;
+      border-left: 5px solid #6b7280;
+    }
+    .card.inactive {
+      opacity: 0.48;
+      border-left: 5px solid #dc2626;
+      background: #fafafa;
+    }
+    .card.inactive .title {
+      text-decoration: line-through;
+      color: #6b7280;
+    }
+    .img-wrap {
+      position: relative;
+      width: 100%;
+      height: 195px;
+      background: #e2e8f0;
+    }
+    .img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .sold-banner {
+      position: absolute;
+      top: 10px;
+      left: 10px;
+      background: rgba(185, 28, 28, 0.92);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+    .card-body {
+      padding: 12px 14px;
+    }
+    .meta-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+      font-size: 12px;
+    }
+    .source-badge {
+      background: #e8f0fe;
+      color: #0b57d0;
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 5px;
+    }
+    .status-active { color: #15803d; font-weight: 700; }
+    .status-seen { color: #4b5563; font-weight: 600; }
+    .status-inactive { color: #b91c1c; font-weight: 700; }
+    .title {
+      font-size: 16px;
+      font-weight: 700;
+      margin: 4px 0 6px;
+      line-height: 1.35;
+    }
+    .specs {
+      font-size: 13px;
+      color: #52606d;
+      margin-bottom: 10px;
+    }
+    .card-bottom {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-top: 1px solid #eef2f6;
+      padding-top: 10px;
+    }
+    .price {
+      font-size: 18px;
+      font-weight: 800;
+      color: #c62828;
+    }
+    .card.inactive .price {
+      color: #6b7280;
+    }
+    .btn-seen {
+      background: #eef2f6;
+      color: #1f2933;
+      border: none;
+      padding: 6px 10px;
+      border-radius: 6px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .empty {
+      text-align: center;
+      padding: 40px 16px;
+      color: #616e7c;
+      font-size: 15px;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="topbar-title">
+      <strong style="font-size: 18px;">Radar Aut (<span id="shownCount">0</span>)</strong>
+      <span id="totalInfo" style="font-size: 12px; color: #52606d;"></span>
+    </div>
+    <div class="filters">
+      <button class="chip" id="btnHideSeen">Ukryj sprawdzone</button>
+      <button class="chip" id="btnHideInactive">Ukryj nieaktywne</button>
+    </div>
+  </div>
+
+  <div id="list"></div>
+
+  <script>
+    let offers = [];
+    let hideSeen = false;
+    let hideInactive = false;
+    let seenSet = new Set(JSON.parse(localStorage.getItem("radarSeenOffers") || "[]"));
+
+    function persistSeen() {
+      localStorage.setItem("radarSeenOffers", JSON.stringify([...seenSet]));
+    }
+
+    function markSeen(id) {
+      if (!seenSet.has(id)) {
+        seenSet.add(id);
+        persistSeen();
+      }
+    }
+
+    function toggleSeen(event, id) {
+      event.stopPropagation();
+      if (seenSet.has(id)) seenSet.delete(id);
+      else seenSet.add(id);
+      persistSeen();
+      render();
+    }
+
+    function escapeHtml(str) {
+      return String(str || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function render() {
+      const listEl = document.getElementById("list");
+      listEl.innerHTML = "";
+
+      const visibleOffers = offers.filter(item => {
+        const isActive = item.active !== false;
+        const isSeen = seenSet.has(item.id);
+        if (hideInactive && !isActive) return false;
+        if (hideSeen && isSeen) return false;
+        return true;
+      });
+
+      document.getElementById("shownCount").textContent = visibleOffers.length;
+      const activeCount = offers.filter(o => o.active !== false).length;
+      document.getElementById("totalInfo").textContent = `Aktywne: ${activeCount} / Wszystkie: ${offers.length}`;
+
+      if (visibleOffers.length === 0) {
+        listEl.innerHTML = '<div class="empty">Brak ofert spełniających bieżący widok.</div>';
+        return;
+      }
+
+      visibleOffers.forEach(item => {
+        const isActive = item.active !== false;
+        const isSeen = seenSet.has(item.id);
+
+        const card = document.createElement("div");
+        card.className = "card" + (!isActive ? " inactive" : "") + (isSeen ? " seen" : "");
+        card.onclick = () => {
+          markSeen(item.id);
+          render();
+          window.open(item.url, "_blank", "noopener,noreferrer");
+        };
+
+        let statusText = '<span class="status-active">● Aktywna</span>';
+        if (!isActive) {
+          const dateInfo = item.inactive_since ? ` (od ${escapeHtml(item.inactive_since)})` : "";
+          statusText = `<span class="status-inactive">✕ Nieaktywna / sprzedana${dateInfo}</span>`;
+        } else if (isSeen) {
+          statusText = '<span class="status-seen">✓ Sprawdzona</span>';
+        }
+
+        const imgHtml = item.image
+          ? `<img src="${escapeHtml(item.image)}" alt="Zdjęcie auta" loading="lazy" onerror="this.style.display='none'" />`
+          : "";
+
+        const soldBanner = !isActive ? '<div class="sold-banner">NIEAKTYWNA / SPRZEDANA</div>' : "";
+
+        card.innerHTML = `
+          <div class="img-wrap">
+            ${soldBanner}
+            ${imgHtml}
+          </div>
+          <div class="card-body">
+            <div class="meta-top">
+              <span class="source-badge">${escapeHtml(item.source)} • ${escapeHtml(item.added_at || "")}</span>
+              ${statusText}
+            </div>
+            <div class="title">${escapeHtml(item.title)}</div>
+            <div class="specs">${escapeHtml(item.year)} • ${escapeHtml(item.mileage)}</div>
+            <div class="card-bottom">
+              <span class="price">${escapeHtml(item.price)}</span>
+              <button class="btn-seen" onclick="toggleSeen(event, '${escapeHtml(item.id)}')">
+                ${isSeen ? "Oznacz jako nową" : "Oznacz jako sprawdzoną"}
+              </button>
+            </div>
+          </div>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    document.getElementById("btnHideSeen").addEventListener("click", (e) => {
+      hideSeen = !hideSeen;
+      e.currentTarget.classList.toggle("active", hideSeen);
+      render();
+    });
+
+    document.getElementById("btnHideInactive").addEventListener("click", (e) => {
+      hideInactive = !hideInactive;
+      e.currentTarget.classList.toggle("active", hideInactive);
+      render();
+    });
+
+    fetch("oferty.json?t=" + Date.now())
+      .then(res => res.json())
+      .then(data => {
+        offers = Array.isArray(data) ? data : [];
+        render();
+      })
+      .catch(() => {
+        document.getElementById("list").innerHTML =
+          '<div class="empty">Nie udało się wczytać pliku oferty.json.</div>';
+      });
+  </script>
+</body>
+</html>
